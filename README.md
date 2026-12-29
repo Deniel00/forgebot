@@ -124,4 +124,4 @@ systemctl enable --now forgebot-worker@<profile>
 ---
 
 ## License
-Private / Internal Project.
+[MIT](LICENSE)
