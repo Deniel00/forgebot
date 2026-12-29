@@ -1,4 +1,5 @@
 import type { FileStat, JobMode, JobStatus, StepItem, StepStatus } from './types.js';
+import { splitDiscordMessage } from './discord-utils.js';
 
 export const VER = '0.4.3';
 
@@ -217,19 +218,23 @@ export class DiscordRestNotifier {
 
   async sendFinal(text: string): Promise<void> {
     if (!this.token || !this.threadId) return;
-    const res = await fetch(`https://discord.com/api/v10/channels/${this.threadId}/messages`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bot ${this.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ content: text.slice(0, 1950) }),
-    }).catch((err) => {
-      console.error(`[discord-notifier v${VER}] sendFinal error:`, err);
-      return null;
-    });
-    if (res && !res.ok) {
-      console.error(`[discord-notifier v${VER}] sendFinal HTTP ${res.status}: ${await res.text().catch(() => '')}`);
+    if (!text.trim()) return;
+    const chunks = splitDiscordMessage(text);
+    for (const chunk of chunks) {
+      const res = await fetch(`https://discord.com/api/v10/channels/${this.threadId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${this.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ content: chunk }),
+      }).catch((err) => {
+        console.error(`[discord-notifier v${VER}] sendFinal error:`, err);
+        return null;
+      });
+      if (res && !res.ok) {
+        console.error(`[discord-notifier v${VER}] sendFinal HTTP ${res.status}: ${await res.text().catch(() => '')}`);
+      }
     }
   }
 }

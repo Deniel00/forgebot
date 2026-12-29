@@ -111,6 +111,7 @@ export interface StepItem {
 export interface RunnerResult {
   exitCode: number;
   summary: string;
+  summaryShort?: string;
   planSummary?: string;
   files: FileStat[];
   patch?: string;

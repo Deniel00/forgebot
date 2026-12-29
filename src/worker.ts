@@ -519,7 +519,7 @@ export async function main(): Promise<void> {
 
       if (result.exitCode !== 0) {
         setStep(1, 'failed');
-        throw new Error(`Agent hibával lépett ki (exit=${result.exitCode}): ${result.summary.slice(0, 600)}`);
+        throw new Error(`Agent hibával lépett ki (exit=${result.exitCode}): ${result.summaryShort ?? result.summary.slice(0, 600)}`);
       }
       setStep(1, 'done');
 
@@ -555,7 +555,7 @@ export async function main(): Promise<void> {
             model: runnerCfg.model,
             status: 'completed',
             phase: 'done',
-            detail: result.summary.slice(0, 350),
+            detail: result.summaryShort ?? result.summary.slice(0, 350),
             steps: pipelineSteps.map((s) => ({ ...s })),
             agentSteps: agentSteps.map((s) => ({ ...s })),
             files,
@@ -565,8 +565,8 @@ export async function main(): Promise<void> {
         );
         await notifier.sendFinal(
           job.mode === 'plan'
-            ? `${result.summary.slice(0, 1700)}\n\n_PR indításához írd a threadbe: \`!pr\` (vagy \`!pr <kiegészítő instrukció>\`)._`
-            : result.summary.slice(0, 1800)
+            ? `${result.summary}\n\n_PR indításához írd a threadbe: \`!pr\` (vagy \`!pr <kiegészítő instrukció>\`)._`
+            : result.summary
         );
         continue;
       }
@@ -656,7 +656,7 @@ export async function main(): Promise<void> {
             },
             true
           );
-          await notifier.sendFinal(`Live futás kész (\`${job.id}\`, mappa: \`${workDir}\`):\n${result.summary.slice(0, 1400)}`);
+          await notifier.sendFinal(`Live futás kész (\`${job.id}\`, mappa: \`${workDir}\`):\n${result.summary}`);
           continue;
         }
 
@@ -725,7 +725,7 @@ export async function main(): Promise<void> {
             '--base', profile.git.base_branch,
             '--head', branchName,
             '--title', `forgebot: ${job.id}`,
-            '--body', result.summary.slice(0, 600),
+            '--body', result.summary.slice(0, 60000),
           ];
           if (profile.git.draft_pr) prArgs.push('--draft');
           prUrl = runCommand('gh', prArgs, { cwd: workDir, env: pushEnv }).trim();
@@ -767,13 +767,13 @@ export async function main(): Promise<void> {
             model: runnerCfg.model,
             status: 'completed',
             phase: 'remote_done',
-            detail: result.summary.slice(0, 350),
+            detail: result.summaryShort ?? result.summary.slice(0, 350),
             files,
             startedAt,
           },
           true
         );
-        await notifier.sendFinal(`Remote futás kész (\`${job.id}\`): ${result.summary.slice(0, 1500)}`);
+        await notifier.sendFinal(`Remote futás kész (\`${job.id}\`): ${result.summary}`);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -808,8 +808,8 @@ export async function main(): Promise<void> {
       );
       await notifier.sendFinal(
         rolledBack
-          ? `Hiba (\`${job.id}\`) — a live munkamappa visszaállítva a prompt előtti állapotra:\n${msg.slice(0, 1400)}`
-          : `Hiba (\`${job.id}\`): ${msg.slice(0, 1500)}`
+          ? `Hiba (\`${job.id}\`) — a live munkamappa visszaállítva a prompt előtti állapotra:\n${msg}`
+          : `Hiba (\`${job.id}\`): ${msg}`
       );
     } finally {
       if (testbedActive && testbed?.post_hook) {
