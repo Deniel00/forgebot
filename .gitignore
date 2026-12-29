@@ -1,0 +1,30 @@
+# Dependencies & Build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Runtime Data & Logs
+*.log
+*.patch
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+runs/
+mirrors/
+worktrees/
+locks/
+tmp/
+
+# Environment, Configs & Secrets
+.env
+*.env
+!*.example.env
+config/profiles.json
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# OS / Editor
+.DS_Store
+Thumbs.db

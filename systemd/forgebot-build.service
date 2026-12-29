@@ -1,0 +1,15 @@
+[Unit]
+Description=Build ForgeBot TypeScript dist
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=forgebot
+Group=forgebot
+WorkingDirectory=/opt/forgebot
+ExecStart=/usr/bin/npm ci --offline --no-audit --no-fund
+ExecStart=/usr/bin/npm run build
+ProtectSystem=strict
+ReadWritePaths=/opt/forgebot /var/lib/forgebot
+PrivateTmp=true
+NoNewPrivileges=true

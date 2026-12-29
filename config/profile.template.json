@@ -1,0 +1,188 @@
+{
+  "worktree": {
+    "discord": {
+      "guild_id": "",
+      "channel_ids": [],
+      "ask_roles": [],
+      "pr_roles": [],
+      "cooldown_sec": 20,
+      "daily_pr_limit": 15
+    },
+    "git": {
+      "repo_url": "git@github.com:org/app.git",
+      "base_branch": "main",
+      "branch_prefix": "forgebot/",
+      "draft_pr": true,
+      "gh_token_env": "GH_TOKEN_APP",
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+    },
+    "execution": {
+      "mode": "local",
+      "fallback": "none",
+      "lock_key": "local-{{PROFILE}}",
+      "workspace_mode": "worktree",
+      "shared_mount_dir": ""
+    },
+    "runners": {
+      "ask": {
+        "adapter": "ori",
+        "harness": "ori-code",
+        "model": "google/gemini-2.5-flash",
+        "reasoning_effort": "low",
+        "fallback_models": ["openrouter/free"],
+        "timeout_sec": 180
+      },
+      "plan": {
+        "adapter": "ori",
+        "harness": "antigravity",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "medium",
+        "timeout_sec": 300
+      },
+      "pr": {
+        "adapter": "ori",
+        "harness": "claude",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "high",
+        "fallback_models": ["openai/gpt-5-codex"],
+        "timeout_sec": 900
+      }
+    },
+    "env": {
+      "openrouter_key_env": "OR_KEY_APP",
+      "home_dir": "/var/lib/forgebot/profiles/{{PROFILE}}/home"
+    },
+    "checks": {
+      "enabled": true,
+      "commands": []
+    }
+  },
+  "live": {
+    "discord": {
+      "guild_id": "",
+      "channel_ids": [],
+      "ask_roles": [],
+      "pr_roles": [],
+      "cooldown_sec": 15,
+      "daily_pr_limit": 30
+    },
+    "git": {
+      "repo_url": "git@github.com:org/app.git",
+      "base_branch": "develop",
+      "branch_prefix": "forgebot-live/",
+      "draft_pr": true,
+      "gh_token_env": "GH_TOKEN_APP",
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+    },
+    "execution": {
+      "mode": "local",
+      "fallback": "none",
+      "lock_key": "live-{{PROFILE}}",
+      "workspace_mode": "live",
+      "workspace_dir": "/var/www/{{PROFILE}}",
+      "dirty_policy": "abort",
+      "rollback_on_fail": true,
+      "commit_and_pr": false
+    },
+    "runners": {
+      "ask": {
+        "adapter": "ori",
+        "harness": "ori-code",
+        "model": "google/gemini-2.5-flash",
+        "reasoning_effort": "low",
+        "fallback_models": ["openrouter/free"],
+        "timeout_sec": 180
+      },
+      "plan": {
+        "adapter": "ori",
+        "harness": "antigravity",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "medium",
+        "timeout_sec": 300
+      },
+      "pr": {
+        "adapter": "ori",
+        "harness": "claude",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "high",
+        "fallback_models": ["openai/gpt-5-codex"],
+        "timeout_sec": 900
+      }
+    },
+    "env": {
+      "openrouter_key_env": "OR_KEY_APP",
+      "home_dir": "/var/lib/forgebot/profiles/{{PROFILE}}/home"
+    },
+    "checks": {
+      "enabled": true,
+      "commands": []
+    }
+  },
+  "remote": {
+    "discord": {
+      "guild_id": "",
+      "channel_ids": [],
+      "ask_roles": [],
+      "pr_roles": [],
+      "cooldown_sec": 15,
+      "daily_pr_limit": 10
+    },
+    "git": {
+      "repo_url": "git@github.com:org/app.git",
+      "base_branch": "develop",
+      "branch_prefix": "forgebot-remote/",
+      "draft_pr": true,
+      "gh_token_env": "GH_TOKEN_APP",
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+    },
+    "execution": {
+      "mode": "remote-api",
+      "fallback": "ssh",
+      "lock_key": "remote-{{PROFILE}}",
+      "workspace_mode": "live",
+      "workspace_dir": "/srv/{{PROFILE}}",
+      "dirty_policy": "abort",
+      "rollback_on_fail": true,
+      "commit_and_pr": false,
+      "api_url": "https://runner.internal:8443",
+      "token_env": "REMOTE_RUNNER_TOKEN",
+      "ssh_host": "runner.internal",
+      "ssh_user": "forgebot",
+      "ssh_key_path": "/var/lib/forgebot/keys/runner_ed25519",
+      "shared_mount_dir": "/mnt/forgebot-shared/{{PROFILE}}"
+    },
+    "runners": {
+      "ask": {
+        "adapter": "ori",
+        "harness": "ori-code",
+        "model": "google/gemini-2.5-flash",
+        "reasoning_effort": "low",
+        "fallback_models": ["openrouter/free"],
+        "timeout_sec": 180
+      },
+      "plan": {
+        "adapter": "ori",
+        "harness": "antigravity",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "medium",
+        "timeout_sec": 300
+      },
+      "pr": {
+        "adapter": "ori",
+        "harness": "claude",
+        "model": "anthropic/claude-sonnet-4.6",
+        "reasoning_effort": "high",
+        "fallback_models": ["openai/gpt-5-codex"],
+        "timeout_sec": 900
+      }
+    },
+    "env": {
+      "openrouter_key_env": "OR_KEY_APP",
+      "home_dir": "/var/lib/forgebot/profiles/{{PROFILE}}/home"
+    },
+    "checks": {
+      "enabled": true,
+      "commands": []
+    }
+  }
+}
