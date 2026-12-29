@@ -16,7 +16,24 @@ type ThreadJobRow = {
   branch_name: string | null;
   pr_url: string | null;
   ori_session_id: string | null;
+  plan_summary: string | null;
 };
+
+function buildPlanToPrPrompt(planJob: ThreadJobRow, extra: string): string {
+  const lines = [
+    'Az alábbi terv alapján valósítsd meg a változtatásokat, futtasd az ellenőrzéseket, majd készíts commitot és nyiss PR-t.',
+    '',
+    `Eredeti feladat (${planJob.id}): ${planJob.prompt}`,
+  ];
+  const planText = (planJob.plan_summary ?? '').trim();
+  if (planText) {
+    lines.push('', 'Terv:', planText);
+  }
+  if (extra.trim()) {
+    lines.push('', `Kiegészítő instrukció: ${extra.trim()}`);
+  }
+  return lines.join('\n');
+}
 
 function hasColumn(db: ReturnType<typeof openDb>, table: string, column: string): boolean {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -66,6 +83,7 @@ export async function main(): Promise<void> {
   const supportsParentJob = hasColumn(db, 'jobs', 'parent_job_id');
   const supportsContextBranch = hasColumn(db, 'jobs', 'context_branch');
   const supportsOriSession = hasColumn(db, 'jobs', 'ori_session_id');
+  const supportsPlanSummary = hasColumn(db, 'jobs', 'plan_summary');
   const cooldowns = new Map<string, number>();
 
   const client = new Client({
@@ -98,21 +116,182 @@ export async function main(): Promise<void> {
 
     const trimmed = msg.content.trim();
     const parsed = parseCommand(trimmed);
-
-    // 1. Thread-alapú folytatás / retry kezelés
-    if (isThread && !parsed) {
-      if (!trimmed || trimmed.startsWith('!')) return;
-
-      const sessionCol = supportsOriSession ? 'ori_session_id' : 'NULL AS ori_session_id';
-      const prevJob = db
+    const sessionCol = supportsOriSession ? 'ori_session_id' : 'NULL AS ori_session_id';
+    const planCol = supportsPlanSummary ? 'plan_summary' : 'NULL AS plan_summary';
+    const selectThreadJob = () =>
+      db
         .prepare(`
-          SELECT id, mode, prompt, status, branch_name, pr_url, ${sessionCol}
+          SELECT id, mode, prompt, status, branch_name, pr_url, ${sessionCol}, ${planCol}
           FROM jobs
           WHERE profile = ? AND thread_id = ?
           ORDER BY created_at DESC
           LIMIT 1
         `)
         .get(profileName, msg.channelId) as ThreadJobRow | undefined;
+
+    // 1a. Plan threadből PR task indítása új threadben
+    if (isThread) {
+      const prMatch = trimmed.match(/^!pr(?:\s+([\s\S]*))?$/i);
+      if (prMatch) {
+        const latestJob = selectThreadJob();
+        if (latestJob?.mode === 'plan') {
+          const extra = (prMatch[1] ?? '').trim();
+          if (latestJob.status !== 'completed') {
+            await msg.reply(
+              `A terv még nem készült el (státusz: \`${latestJob.status}\`), PR csak lezárt tervből nyitható.`
+            );
+            return;
+          }
+
+          if (!hasAnyRole(msg.member, profile.discord.pr_roles)) {
+            console.log(`[ingress v${VER}] denied plan->pr role profile=${profileName} user=${msg.author.id}`);
+            await msg.reply('Nincs jogosultságod ehhez a módhoz ezen a profilon.');
+            return;
+          }
+
+          const cdSec = profile.discord.cooldown_sec ?? 15;
+          const cdKey = `${profileName}:${msg.author.id}`;
+          const now = Math.floor(Date.now() / 1000);
+          const prevCd = cooldowns.get(cdKey) ?? 0;
+          if (now - prevCd < cdSec) {
+            const rem = cdSec - (now - prevCd);
+            await msg.reply(`Cooldown aktív, próbáld újra ${rem}s múlva.`);
+            return;
+          }
+          cooldowns.set(cdKey, now);
+
+          if (profile.discord.daily_pr_limit) {
+            const since = now - 86400;
+            const row = db
+              .prepare("SELECT COUNT(*) AS cnt FROM jobs WHERE profile = ? AND mode = 'pr' AND created_at >= ?")
+              .get(profileName, since) as { cnt: number };
+            if (row.cnt >= profile.discord.daily_pr_limit) {
+              console.log(`[ingress v${VER}] daily pr limit profile=${profileName} user=${msg.author.id}`);
+              await msg.reply('Elérted a napi PR limitet ezen a profilon.');
+              return;
+            }
+          }
+
+          const runnerCfg = profile.runners.pr;
+          if (!runnerCfg) {
+            await msg.reply('Hiányzó runner konfiguráció: `pr`.');
+            return;
+          }
+
+          try {
+            const parentChannel =
+              msg.channel.parent ??
+              (parentId ? await client.channels.fetch(parentId).catch(() => null) : null);
+            if (!parentChannel || !parentChannel.isSendable()) {
+              await msg.reply('A szülő csatorna nem írható, nem sikerült új threadet nyitni.');
+              return;
+            }
+
+            const jobId = `job_${crypto.randomBytes(4).toString('hex')}`;
+            const prompt = buildPlanToPrPrompt(latestJob, extra);
+
+            const starterEmbed = new EmbedBuilder()
+              .setColor(0x5865f2)
+              .setTitle(`📌 ${jobId} — !pr (tervből)`)
+              .setDescription(prompt.slice(0, 3500))
+              .addFields(
+                { name: 'Profil', value: `\`${profileName}\``, inline: true },
+                { name: 'Mód', value: '`!pr`', inline: true },
+                { name: 'Modell', value: `\`${runnerCfg.model}\``, inline: true },
+                { name: 'Kérte', value: `<@${msg.author.id}>`, inline: true },
+                { name: 'Terv alapja', value: `\`${latestJob.id}\``, inline: true }
+              )
+              .setFooter({ text: `forgebot v${VER}` })
+              .setTimestamp();
+
+            const starterMsg = await parentChannel.send({ embeds: [starterEmbed] });
+            const createdThread = await starterMsg.startThread({
+              name: `[${profileName}] !pr ${jobId}`.slice(0, 95),
+              autoArchiveDuration: 1440,
+            });
+
+            await msg.delete().catch((err) => {
+              console.warn(
+                `[ingress v${VER}] could not delete plan !pr message (missing ManageMessages?):`,
+                err instanceof Error ? err.message : String(err)
+              );
+            });
+
+            const statusEmbed = new EmbedBuilder()
+              .setColor(0x95a5a6)
+              .setTitle(`⏳ Várakozik — ${jobId}`)
+              .setDescription('```text\nSorban áll, várakozás a workerre...\n```')
+              .addFields(
+                { name: 'Profil', value: `\`${profileName}\``, inline: true },
+                { name: 'Mód', value: '`!pr`', inline: true },
+                { name: 'Modell', value: `\`${runnerCfg.model}\``, inline: true },
+                { name: 'Státusz / Fázis', value: '`queued` / `queued`', inline: true },
+                { name: 'Kérte', value: `<@${msg.author.id}>`, inline: true },
+                { name: 'Terv alapja', value: `\`${latestJob.id}\``, inline: true }
+              )
+              .setFooter({ text: `forgebot v${VER}` })
+              .setTimestamp();
+
+            const statusMsg = await createdThread.send({ embeds: [statusEmbed] });
+
+            const cols = [
+              'id', 'idempotency_key', 'profile', 'mode', 'guild_id', 'channel_id', 'thread_id',
+              'status_message_id', 'requester_id', 'prompt', 'phase', 'status', 'runner', 'model', 'created_at',
+            ];
+            const vals: unknown[] = [
+              jobId,
+              `discord:${msg.id}`,
+              profileName,
+              'pr',
+              msg.guildId,
+              parentId ?? msg.channelId,
+              createdThread.id,
+              statusMsg.id,
+              msg.author.id,
+              prompt,
+              'queued',
+              'queued',
+              runnerCfg.adapter,
+              runnerCfg.model,
+              now,
+            ];
+            if (supportsParentJob) {
+              cols.push('parent_job_id');
+              vals.push(latestJob.id);
+            }
+
+            const placeholders = cols.map(() => '?').join(', ');
+            db.prepare(`INSERT OR IGNORE INTO jobs (${cols.join(', ')}) VALUES (${placeholders})`).run(...vals);
+            appendEvent(db, jobId, 'plan_to_pr_queued', {
+              requesterId: msg.author.id,
+              planJobId: latestJob.id,
+              extra: extra || null,
+              mode: 'pr',
+            });
+
+            console.log(
+              `[ingress v${VER}] plan->pr job=${jobId} plan=${latestJob.id} thread=${createdThread.id} user=${msg.author.id}`
+            );
+          } catch (err) {
+            console.error(`[ingress v${VER}] failed plan->pr enqueue profile=${profileName}:`, err);
+          }
+          return;
+        }
+
+        if (!(prMatch[1] ?? '').trim()) {
+          await msg.reply(
+            'A `!pr` parancshoz add meg a feladatot, vagy használd egy befejezett plan threadben a tervből való PR nyitáshoz.'
+          );
+          return;
+        }
+      }
+    }
+
+    // 1. Thread-alapú folytatás / retry kezelés
+    if (isThread && !parsed) {
+      if (!trimmed || trimmed.startsWith('!')) return;
+
+      const prevJob = selectThreadJob();
 
       if (!prevJob) return;
 
