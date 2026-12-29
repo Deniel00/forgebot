@@ -1,5 +1,6 @@
 import type { ThreadChannel, Message } from 'discord.js';
 import type { FileStat, JobMode, JobStatus } from './types.js';
+import { splitDiscordMessage } from './discord-utils.js';
 
 export interface ThreadState {
   jobId: string;
@@ -82,9 +83,13 @@ export class ThreadReporter {
     }
     this.dirty = false;
     await this.flush();
-    await this.thread.send({
-      content: finalText.slice(0, 1950),
-      files: attachFiles ?? [],
-    });
+    const chunks = splitDiscordMessage(finalText);
+    for (let i = 0; i < chunks.length; i++) {
+      if (!chunks[i].trim()) continue;
+      await this.thread.send({
+        content: chunks[i],
+        files: i === 0 ? attachFiles ?? [] : [],
+      });
+    }
   }
 }

@@ -240,7 +240,8 @@ export async function runAgent(opts: {
 
       return {
         exitCode: 0,
-        summary: content.slice(0, 3500),
+        summary: content,
+        summaryShort: content.slice(0, 350),
         files: [],
         cancelled: false,
       };
@@ -420,7 +421,9 @@ function spawnCliProcess(opts: {
     }, 1500);
 
     let stdoutTail = '';
+    let stdoutFull = '';
     let cleanTextTail = '';
+    let cleanTextFull = '';
     let finalResultText = '';
     let lineBuf = '';
     let sessionId: string | undefined;
@@ -458,6 +461,7 @@ function spawnCliProcess(opts: {
         if (obj.type === 'assistant' && Array.isArray(msg?.content)) {
           for (const block of msg.content) {
             if (block.type === 'text' && typeof block.text === 'string') {
+              cleanTextFull = cleanTextFull ? `${cleanTextFull}\n${block.text}` : block.text;
               cleanTextTail = (cleanTextTail + '\n' + block.text).slice(-4000);
               const lastLine = block.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
               if (lastLine) {
@@ -518,6 +522,7 @@ function spawnCliProcess(opts: {
             ? obj.error
             : null;
         if (genericText) {
+          cleanTextFull = cleanTextFull ? `${cleanTextFull}\n${genericText}` : genericText;
           cleanTextTail = (cleanTextTail + '\n' + genericText).slice(-4000);
           const trimmedText = genericText.trim();
           if (trimmedText) {
@@ -535,6 +540,7 @@ function spawnCliProcess(opts: {
     const onChunk = (buf: Buffer) => {
       const text = buf.toString('utf8');
       opts.logStream.write(text);
+      stdoutFull += text;
       stdoutTail = (stdoutTail + text).slice(-4000);
       if (!sessionId) {
         sessionId = extractOriSessionId(text);
@@ -592,14 +598,17 @@ function spawnCliProcess(opts: {
         );
         opts.onSteps?.(toolSteps);
       }
-      const summary = (finalResultText || cleanTextTail || stdoutTail).trim().slice(-1500) || `exit ${exitCode}`;
+      const rawSummary = (finalResultText || cleanTextFull || stdoutFull).trim();
+      const summary = rawSummary || `exit ${exitCode}`;
+      const summaryShort = summary.slice(0, 350);
       console.log(
         `[runner v${VER}] exit code=${exitCode} signal=${signal ?? 'none'} timedOut=${timedOut} cancelled=${cancelled}${sessionId ? ` session=${sessionId}` : ''}`
       );
-      opts.onStatus(exitCode === 0 && !cancelled && !timedOut ? 'done' : 'failed', summary.slice(0, 350));
+      opts.onStatus(exitCode === 0 && !cancelled && !timedOut ? 'done' : 'failed', summaryShort);
       finish({
         exitCode,
         summary,
+        summaryShort,
         files: [],
         cancelled,
         sessionId,
