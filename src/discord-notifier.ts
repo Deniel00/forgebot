@@ -33,6 +33,23 @@ function formatSteps(steps: StepItem[], maxItems = 8): string {
     .slice(0, 950);
 }
 
+function formatAgentStepFields(
+  steps: StepItem[],
+  maxItems = 8
+): Array<{ name: string; value: string; inline: boolean }> {
+  return steps.slice(0, maxItems).map((s) => {
+    const sep = s.title.indexOf(':');
+    const tool = (sep >= 0 ? s.title.slice(0, sep) : s.title).trim() || 'tool';
+    const rest = sep >= 0 ? s.title.slice(sep + 1).trim() : '';
+    const icon = stepIcon(s.status);
+    return {
+      name: `> ${tool}`.slice(0, 256),
+      value: (rest ? `${icon} ${rest}` : icon).slice(0, 1024),
+      inline: false,
+    };
+  });
+}
+
 const PHASE_META: Record<string, { label: string; color: number }> = {
   queued: { label: '⏳ Várakozik', color: 0x95a5a6 },
   starting: { label: '🚀 Indulás', color: 0x3498db },
@@ -141,11 +158,7 @@ export class DiscordRestNotifier {
     }
 
     if (state.agentSteps && state.agentSteps.length > 0) {
-      fields.push({
-        name: 'Agent lépések',
-        value: formatSteps(state.agentSteps, 8) || '-',
-        inline: false,
-      });
+      fields.push(...formatAgentStepFields(state.agentSteps, 8));
     }
 
     if (state.plan) {
@@ -163,14 +176,6 @@ export class DiscordRestNotifier {
         .join('\n')
         .slice(0, 950);
       fields.push({ name: 'Módosított fájlok', value: top, inline: false });
-    }
-
-    if (this.trace.length > 0) {
-      fields.push({
-        name: 'Élő nyomkövetés',
-        value: this.trace.map((t) => `• ${sanitizeCodeBlock(t, 120)}`).join('\n').slice(0, 900),
-        inline: false,
-      });
     }
 
     return {
