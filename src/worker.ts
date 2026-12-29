@@ -508,10 +508,17 @@ export async function main(): Promise<void> {
           }
         }
         setStep(2, 'done');
+        const planSummary = job.mode === 'plan' ? (result.planSummary ?? result.summary) : null;
         db.prepare(`
-          UPDATE jobs SET status = 'completed', phase = 'done', exit_code = ?, diff_path = ?, finished_at = ?
+          UPDATE jobs SET status = 'completed', phase = 'done', exit_code = ?, diff_path = ?, plan_summary = ?, finished_at = ?
           WHERE id = ?
-        `).run(result.exitCode, fs.existsSync(diffPath) ? diffPath : null, Math.floor(Date.now() / 1000), job.id);
+        `).run(
+          result.exitCode,
+          fs.existsSync(diffPath) ? diffPath : null,
+          planSummary,
+          Math.floor(Date.now() / 1000),
+          job.id
+        );
         await notifier.updateStatus(
           {
             jobId: job.id,
@@ -528,7 +535,11 @@ export async function main(): Promise<void> {
           },
           true
         );
-        await notifier.sendFinal(result.summary.slice(0, 1800));
+        await notifier.sendFinal(
+          job.mode === 'plan'
+            ? `${result.summary.slice(0, 1700)}\n\n_PR indításához írd a threadbe: \`!pr\` (vagy \`!pr <kiegészítő instrukció>\`)._`
+            : result.summary.slice(0, 1800)
+        );
         continue;
       }
 

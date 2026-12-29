@@ -41,6 +41,7 @@ AI Runner (src/runner.ts)
   - `!pr <prompt>` — Edits code, runs configured test/lint checks, pushes branch, and opens a GitHub PR (or updates the existing PR in a thread).
 - **Clean Channel UX:** Channel commands are replaced with a rich embed card (`📌 <jobId>` showing target profile, mode, model, requester, and prompt), a dedicated thread is opened on that embed, and the user's original command message is deleted.
 - **Thread Follow-ups & Retries:** Reply in any job thread to continue the work (preserving `context_branch` and `ori_session_id`), or type `retry` / `újra` to re-run.
+- **Plan → PR:** In a completed `!plan` thread, send `!pr` (optionally `!pr <extra instruction>`) to start a PR job from the saved plan. ForgeBot opens a brand-new thread for the PR task in the parent channel and links it to the original plan job.
 - **Live Rich Embeds:** Displays real-time **Pipeline (`Folyamat`)** and **Agent Steps (`Agent lépések`)** checklists (`✅` / `🔄` / `⬜` / `❌`), modified file stats, and live trace lines.
 
 ### 2. Unified `ori` AI Harness Support

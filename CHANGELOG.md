@@ -1,5 +1,11 @@
 # Changelog — forgebot-lxc
 
+## [Unreleased]
+### Added
+- Plan → PR indítás: befejezett `!plan` threadben a `!pr` (vagy `!pr <kiegészítő instrukció>`) parancs a mentett tervből új `pr` jobot indít, és a szülő csatornán új threadet nyit neki (`parent_job_id` a plan jobra mutat).
+- `src/worker.ts`: `!plan` jobok eredménye a `jobs.plan_summary` oszlopba kerül, ami a tervből indított PR prompt alapja; a plan végső üzenete jelzi a `!pr` lehetőséget.
+- `src/db.ts`: idempotens `plan_summary` oszlop migráció meglévő SQLite adatbázisokhoz.
+
 ## [0.4.3] — 2026-12-28
 ### Fixed
 - `schema.sql` és `src/db.ts`: pótolva a `context_branch` és `parent_job_id` oszlopok, automatikus `ALTER TABLE` migrációval meglévő SQLite adatbázisokhoz.

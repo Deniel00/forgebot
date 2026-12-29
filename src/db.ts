@@ -21,6 +21,9 @@ export function openDb(dbPath: string, schemaPath: string): Database.Database {
   if (!colNames.has('ori_session_id')) {
     db.exec('ALTER TABLE jobs ADD COLUMN ori_session_id TEXT');
   }
+  if (!colNames.has('plan_summary')) {
+    db.exec('ALTER TABLE jobs ADD COLUMN plan_summary TEXT');
+  }
 
   return db;
 }
