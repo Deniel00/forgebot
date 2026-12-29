@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { BotConfig, FileStat, JobMode, StepItem, StepStatus } from './types.js';
 import { appendEvent, openDb, upsertHeartbeat } from './db.js';
 import { DiscordRestNotifier } from './discord-notifier.js';
+import { resolveGitIdentity } from './git-identity.js';
 import { resolveLockPath, withHeavyLock } from './lock.js';
 import { runRemoteExecution } from './remote-runner.js';
 import { runAgent } from './runner.js';
@@ -29,6 +30,33 @@ function parseNumstat(raw: string): FileStat[] {
 function hasForbiddenChanges(cwd: string): boolean {
   const status = execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' });
   return status.split(/\r?\n/).some((line) => /(^|\s)(\.env|.*\.pem|.*\.key|id_rsa|id_ed25519)/.test(line));
+}
+
+function hasStagedChanges(cwd: string): boolean {
+  try {
+    execFileSync('git', ['diff', '--cached', '--quiet'], { cwd, stdio: 'pipe' });
+    return false;
+  } catch (err) {
+    if ((err as { status?: number }).status === 1) return true;
+    throw err;
+  }
+}
+
+function runCommand(file: string, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv }): string {
+  try {
+    return execFileSync(file, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const e = err as { stderr?: unknown; stdout?: unknown; message?: string };
+    const stderr = typeof e.stderr === 'string' ? e.stderr : Buffer.isBuffer(e.stderr) ? e.stderr.toString('utf8') : '';
+    const stdout = typeof e.stdout === 'string' ? e.stdout : Buffer.isBuffer(e.stdout) ? e.stdout.toString('utf8') : '';
+    const detail = (stderr || stdout || e.message || 'ismeretlen hiba').trim().slice(0, 400);
+    throw new Error(`${file} parancs sikertelen (${opts.cwd}): ${detail}`);
+  }
 }
 
 function hasColumn(db: ReturnType<typeof openDb>, table: string, column: string): boolean {
@@ -651,17 +679,44 @@ export async function main(): Promise<void> {
         );
 
         const branchName = job.context_branch || `${profile.git.branch_prefix}${job.id}`;
-        execFileSync('git', ['checkout', '-B', branchName], { cwd: workDir, stdio: 'pipe' });
-        execFileSync('git', ['add', '-A'], { cwd: workDir, stdio: 'pipe' });
-
-        const hasStaged = execFileSync('git', ['status', '--porcelain'], { cwd: workDir, encoding: 'utf8' }).trim();
-        if (hasStaged) {
-          execFileSync('git', ['commit', '-m', `feat(forgebot): ${job.id}`], { cwd: workDir, stdio: 'pipe' });
-        }
-
         const ghToken = process.env[profile.git.gh_token_env];
         const pushEnv = { ...gitEnv, ...(ghToken ? { GH_TOKEN: ghToken } : {}) };
-        execFileSync('git', ['push', '-u', 'origin', branchName], { cwd: workDir, env: pushEnv, stdio: 'pipe' });
+        runCommand('git', ['checkout', '-B', branchName], { cwd: workDir });
+        runCommand('git', ['add', '-A'], { cwd: workDir });
+
+        if (hasStagedChanges(workDir)) {
+          const identity = resolveGitIdentity(workDir, pushEnv, {
+            name: profile.git.author_name,
+            email: profile.git.author_email,
+          });
+          appendEvent(db, job.id, 'git_identity', {
+            name: identity.name,
+            email: identity.email,
+            source: identity.source,
+          });
+          const commitEnv = {
+            ...pushEnv,
+            GIT_AUTHOR_NAME: identity.name,
+            GIT_AUTHOR_EMAIL: identity.email,
+            GIT_COMMITTER_NAME: identity.name,
+            GIT_COMMITTER_EMAIL: identity.email,
+          };
+          runCommand(
+            'git',
+            [
+              '-c', `user.name=${identity.name}`,
+              '-c', `user.email=${identity.email}`,
+              '-c', 'commit.gpgsign=false',
+              'commit',
+              '--no-verify',
+              '-m',
+              `feat(forgebot): ${job.id}`,
+            ],
+            { cwd: workDir, env: commitEnv }
+          );
+        }
+
+        runCommand('git', ['push', '-u', 'origin', branchName], { cwd: workDir, env: pushEnv });
 
         let prUrl = job.context_branch ? findExistingPrUrl(workDir, branchName, pushEnv) : null;
         if (!prUrl) {
@@ -673,7 +728,7 @@ export async function main(): Promise<void> {
             '--body', result.summary.slice(0, 600),
           ];
           if (profile.git.draft_pr) prArgs.push('--draft');
-          prUrl = execFileSync('gh', prArgs, { cwd: workDir, env: pushEnv, encoding: 'utf8' }).trim();
+          prUrl = runCommand('gh', prArgs, { cwd: workDir, env: pushEnv }).trim();
         }
 
         setStep(3, 'done');

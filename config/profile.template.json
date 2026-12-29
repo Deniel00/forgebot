@@ -14,7 +14,9 @@
       "branch_prefix": "forgebot/",
       "draft_pr": true,
       "gh_token_env": "GH_TOKEN_APP",
-      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519",
+      "author_name": "ForgeBot",
+      "author_email": "forgebot@users.noreply.github.com"
     },
     "execution": {
       "mode": "local",
@@ -72,7 +74,9 @@
       "branch_prefix": "forgebot-live/",
       "draft_pr": true,
       "gh_token_env": "GH_TOKEN_APP",
-      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519",
+      "author_name": "ForgeBot",
+      "author_email": "forgebot@users.noreply.github.com"
     },
     "execution": {
       "mode": "local",
@@ -133,7 +137,9 @@
       "branch_prefix": "forgebot-remote/",
       "draft_pr": true,
       "gh_token_env": "GH_TOKEN_APP",
-      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519"
+      "ssh_key_path": "/var/lib/forgebot/keys/app_ed25519",
+      "author_name": "ForgeBot",
+      "author_email": "forgebot@users.noreply.github.com"
     },
     "execution": {
       "mode": "remote-api",
