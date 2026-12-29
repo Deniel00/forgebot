@@ -73,6 +73,8 @@ export interface ProfileConfig {
     draft_pr: boolean;
     gh_token_env: string;
     ssh_key_path?: string;
+    author_name?: string;
+    author_email?: string;
   };
   execution?: ExecutionConfig;
   runners: Record<JobMode, RunnerConfig>;

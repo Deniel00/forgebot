@@ -51,6 +51,7 @@ AI Runner (src/runner.ts)
 
 ### 3. Execution Modes (`worktree`, `live`, `remote-api`)
 - **`worktree` (default):** Clones/fetches a bare mirror and creates an isolated `git worktree` per job, cleans up after completion, and opens/updates a GitHub PR via `gh`.
+  - **Commit identity:** Resolved automatically so `git commit` never fails for a missing `.gitconfig` under the `forgebot` service user. Order: profile override (`git.author_name` / `git.author_email`) → worktree git config → worker repo local config → last commit author in the worktree → `gh` auth (`gh api user`, GitHub noreply email) → built-in `ForgeBot <forgebot@localhost>` fallback. Commits are created with `--no-verify` and `commit.gpgsign=false`.
 - **`live` (Real Folder Coding):** Works directly inside an existing `workspace_dir` (e.g. `/var/www/laravel-dev`).
   - **Full-run locking** via `lock_key` prevents concurrent edits.
   - **`dirty_policy`**: `abort` (refuse to start if uncommitted changes exist) or `allow` (snapshot with `git stash create`).
