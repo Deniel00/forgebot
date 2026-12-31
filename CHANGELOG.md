@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 ### Added
+- `forgebot-mcp-gateway` TypeScript systemd szolgáltatás (`src/mcp-gateway/`, `127.0.0.1:8090/mcp`) a hivatalos MCP SDK-val: kanonikus eszközkatalógus és profil+mód engedélyek, rövid életű hashelt tokenek worker-only Unix socket vezérlőcsatornán, tranzakciós SQLite Blender-leaserek node-rögzítéssel/fencinggel/karanténnal, írások kötelező idempotencia-kulccsal és timeout utáni tiltással, SFTP artifact push/pull útvonal-/symlink-/méret-/hash-ellenőrzéssel és kvótával, titkok nélküli auditnapló.
+- `config/mcp-gateway.example.json`, `systemd/forgebot-mcp-gateway.service`, `src/mcp-integration.ts`: worker-oldali MCP munkamenet-életciklus, `0600` ideiglenes MCP-konfigurációs fájl, heartbeat/close, opcionális/ kötelező viselkedés gateway leállásnál; `src/runner.ts` natív `--mcp-config` injektálás (`claude`, `ori` + `claude`) és környezet-tisztítás; opcionális `forgebot-agent` izolált identitás (`agent_uid`/`agent_gid`, `setpriv`).
+- `test/`: gateway-, token-, lease-, idempotencia-, artifact-, config- és worker-integrációs tesztek (`npm test`).
+
 - Plan → PR indítás: befejezett `!plan` threadben a `!pr` (vagy `!pr <kiegészítő instrukció>`) parancs a mentett tervből új `pr` jobot indít, és a szülő csatornán új threadet nyit neki (`parent_job_id` a plan jobra mutat).
 - `src/worker.ts`: `!plan` jobok eredménye a `jobs.plan_summary` oszlopba kerül, ami a tervből indított PR prompt alapja; a plan végső üzenete jelzi a `!pr` lehetőséget.
 - `src/db.ts`: idempotens `plan_summary` oszlop migráció meglévő SQLite adatbázisokhoz.

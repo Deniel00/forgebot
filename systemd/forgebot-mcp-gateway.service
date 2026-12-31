@@ -1,0 +1,32 @@
+[Unit]
+Description=ForgeBot MCP Gateway
+Documentation=https://github.com/Deniel00/forgebot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=forgebot-mcp
+Group=forgebot
+SupplementaryGroups=forgebot-worker
+WorkingDirectory=/opt/forgebot
+EnvironmentFile=/etc/forgebot/global.env
+ExecStart=/usr/bin/node dist/mcp-gateway/main.js --config /etc/forgebot/mcp-gateway.json
+ExecReload=/bin/kill -HUP $MAINPID
+RuntimeDirectory=forgebot-mcp-gateway
+RuntimeDirectoryMode=0750
+StateDirectory=forgebot-mcp-gateway
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/forgebot-mcp-gateway /run/forgebot-mcp-gateway
+ReadOnlyPaths=/opt/forgebot /etc/forgebot
+
+[Install]
+WantedBy=multi-user.target

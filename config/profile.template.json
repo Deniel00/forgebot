@@ -31,23 +31,33 @@
         "harness": "ori-code",
         "model": "google/gemini-2.5-flash",
         "reasoning_effort": "low",
-        "fallback_models": ["openrouter/free"],
-        "timeout_sec": 180
+        "fallback_models": [
+          "openrouter/free"
+        ],
+        "timeout_sec": 180,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "plan": {
         "adapter": "ori",
         "harness": "antigravity",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "medium",
-        "timeout_sec": 300
+        "timeout_sec": 300,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "pr": {
         "adapter": "ori",
         "harness": "claude",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "high",
-        "fallback_models": ["openai/gpt-5-codex"],
-        "timeout_sec": 900
+        "fallback_models": [
+          "openai/gpt-5-codex"
+        ],
+        "timeout_sec": 900,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       }
     },
     "env": {
@@ -57,6 +67,13 @@
     "checks": {
       "enabled": true,
       "commands": []
+    },
+    "mcp": {
+      "enabled": false,
+      "required": false,
+      "control_socket": "/run/forgebot-mcp-gateway/control.sock",
+      "server_url": "http://127.0.0.1:8090/mcp",
+      "control_token_env": "FORGEBOT_MCP_CONTROL_TOKEN"
     }
   },
   "live": {
@@ -94,23 +111,33 @@
         "harness": "ori-code",
         "model": "google/gemini-2.5-flash",
         "reasoning_effort": "low",
-        "fallback_models": ["openrouter/free"],
-        "timeout_sec": 180
+        "fallback_models": [
+          "openrouter/free"
+        ],
+        "timeout_sec": 180,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "plan": {
         "adapter": "ori",
         "harness": "antigravity",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "medium",
-        "timeout_sec": 300
+        "timeout_sec": 300,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "pr": {
         "adapter": "ori",
         "harness": "claude",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "high",
-        "fallback_models": ["openai/gpt-5-codex"],
-        "timeout_sec": 900
+        "fallback_models": [
+          "openai/gpt-5-codex"
+        ],
+        "timeout_sec": 900,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       }
     },
     "env": {
@@ -120,6 +147,13 @@
     "checks": {
       "enabled": true,
       "commands": []
+    },
+    "mcp": {
+      "enabled": false,
+      "required": false,
+      "control_socket": "/run/forgebot-mcp-gateway/control.sock",
+      "server_url": "http://127.0.0.1:8090/mcp",
+      "control_token_env": "FORGEBOT_MCP_CONTROL_TOKEN"
     }
   },
   "remote": {
@@ -163,23 +197,33 @@
         "harness": "ori-code",
         "model": "google/gemini-2.5-flash",
         "reasoning_effort": "low",
-        "fallback_models": ["openrouter/free"],
-        "timeout_sec": 180
+        "fallback_models": [
+          "openrouter/free"
+        ],
+        "timeout_sec": 180,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "plan": {
         "adapter": "ori",
         "harness": "antigravity",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "medium",
-        "timeout_sec": 300
+        "timeout_sec": 300,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       },
       "pr": {
         "adapter": "ori",
         "harness": "claude",
         "model": "anthropic/claude-sonnet-4.6",
         "reasoning_effort": "high",
-        "fallback_models": ["openai/gpt-5-codex"],
-        "timeout_sec": 900
+        "fallback_models": [
+          "openai/gpt-5-codex"
+        ],
+        "timeout_sec": 900,
+        "agent_uid": 1502,
+        "agent_gid": 1500
       }
     },
     "env": {
@@ -189,6 +233,13 @@
     "checks": {
       "enabled": true,
       "commands": []
+    },
+    "mcp": {
+      "enabled": false,
+      "required": false,
+      "control_socket": "/run/forgebot-mcp-gateway/control.sock",
+      "server_url": "http://127.0.0.1:8090/mcp",
+      "control_token_env": "FORGEBOT_MCP_CONTROL_TOKEN"
     }
   }
 }
