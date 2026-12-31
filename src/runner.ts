@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import type { JobMode, OriHarness, ReasoningEffort, RunnerConfig, RunnerResult, StepItem, StepStatus } from './types.js';
+import { scrubAgentEnv } from './mcp-integration.js';
 
 export const VER = '0.4.3';
 
@@ -106,6 +107,7 @@ function buildOriCommand(opts: {
   cwd: string;
   sessionId?: string;
   fullPrompt: string;
+  mcpConfigPath?: string;
 }): { cmd: string; args: string[]; streamJson: boolean } {
   const cmd = '/usr/local/bin/ori';
 
@@ -115,6 +117,9 @@ function buildOriCommand(opts: {
       args.push('--profile', opts.oriProfile);
     }
     args.push('--', '-p', opts.fullPrompt, '--output-format', 'stream-json', '--verbose');
+    if (opts.mcpConfigPath) {
+      args.push('--mcp-config', opts.mcpConfigPath, '--strict-mcp-config');
+    }
     if (opts.mode !== 'pr') {
       args.push('--permission-mode', 'plan', '--disallowedTools', 'Edit,Write,Bash');
     } else {
@@ -163,7 +168,7 @@ function buildOriCommand(opts: {
   return { cmd, args, streamJson: false };
 }
 
-export async function runAgent(opts: {
+export interface RunAgentOptions {
   mode: JobMode;
   runner: RunnerConfig;
   prompt: string;
@@ -176,10 +181,26 @@ export async function runAgent(opts: {
   onLine?: (line: string) => void;
   onStatus?: (update: RunnerStatusUpdate) => void;
   onSteps?: (steps: StepItem[]) => void;
-}): Promise<RunnerResult> {
+  mcpConfigPath?: string;
+  scrubEnvKeys?: string[];
+}
+
+export async function runAgent(opts: RunAgentOptions): Promise<RunnerResult> {
+  try {
+    return await runAgentImpl(opts);
+  } finally {
+    if (opts.mcpConfigPath) {
+      try {
+        fs.unlinkSync(opts.mcpConfigPath);
+      } catch {}
+    }
+  }
+}
+
+async function runAgentImpl(opts: RunAgentOptions): Promise<RunnerResult> {
   const logStream = fs.createWriteStream(opts.logPath, { flags: 'a' });
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...scrubAgentEnv(process.env, opts.scrubEnvKeys),
     HOME: opts.homeDir,
     XDG_CONFIG_HOME: `${opts.homeDir}/.config`,
     XDG_DATA_HOME: `${opts.homeDir}/.local/share`,
@@ -287,6 +308,7 @@ export async function runAgent(opts: {
         cwd: opts.cwd,
         sessionId: idx === 0 ? opts.sessionId : undefined,
         fullPrompt,
+        mcpConfigPath: opts.mcpConfigPath,
       });
 
       console.log(
@@ -307,6 +329,8 @@ export async function runAgent(opts: {
         onSteps: opts.onSteps,
         getCurrentPhase: () => currentPhase,
         closeLogOnFinish: false,
+        agentUid: opts.runner.agent_uid,
+        agentGid: opts.runner.agent_gid,
       });
 
       if (lastResult.exitCode === 0 || lastResult.cancelled) {
@@ -328,6 +352,9 @@ export async function runAgent(opts: {
   if (opts.runner.adapter === 'claude') {
     cmd = 'claude';
     args = ['-p', fullPrompt, '--model', opts.runner.model];
+    if (opts.mcpConfigPath) {
+      args.push('--mcp-config', opts.mcpConfigPath, '--strict-mcp-config');
+    }
     if (opts.mode !== 'pr') {
       args.push('--disallowedTools', 'Edit,Write,Bash');
     }
@@ -354,6 +381,8 @@ export async function runAgent(opts: {
     onSteps: opts.onSteps,
     getCurrentPhase: () => currentPhase,
     closeLogOnFinish: true,
+    agentUid: opts.runner.agent_uid,
+    agentGid: opts.runner.agent_gid,
   });
 }
 
@@ -371,6 +400,8 @@ function spawnCliProcess(opts: {
   onSteps?: (steps: StepItem[]) => void;
   getCurrentPhase: () => LivePhase;
   closeLogOnFinish: boolean;
+  agentUid?: number;
+  agentGid?: number;
 }): Promise<RunnerResult> {
   return new Promise<RunnerResult>((resolve) => {
     let settled = false;
@@ -385,7 +416,29 @@ function spawnCliProcess(opts: {
       resolve(result);
     };
 
-    const child = spawn(opts.cmd, opts.args, {
+    let spawnCmd = opts.cmd;
+    let spawnArgs = opts.args;
+    if (opts.agentUid !== undefined || opts.agentGid !== undefined) {
+      const setpriv = fs.existsSync('/usr/bin/setpriv')
+        ? '/usr/bin/setpriv'
+        : fs.existsSync('/bin/setpriv')
+        ? '/bin/setpriv'
+        : null;
+      if (!setpriv) {
+        const summary = 'Agent izoláció nem alkalmazható: a setpriv program nem található.';
+        opts.onStatus('failed', summary);
+        finish({ exitCode: 1, summary, files: [], cancelled: false });
+        return;
+      }
+      const isoArgs: string[] = ['--clear-groups'];
+      if (opts.agentGid !== undefined) isoArgs.push('--regid', String(opts.agentGid));
+      if (opts.agentUid !== undefined) isoArgs.push('--reuid', String(opts.agentUid));
+      isoArgs.push('--', opts.cmd, ...opts.args);
+      spawnCmd = setpriv;
+      spawnArgs = isoArgs;
+    }
+
+    const child = spawn(spawnCmd, spawnArgs, {
       cwd: opts.cwd,
       env: opts.env,
       detached: true,

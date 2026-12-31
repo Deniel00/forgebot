@@ -21,6 +21,9 @@ This file contains technical context, conventions, and invariants for AI coding 
 - `src/lock.ts` — `lock_key`-based file locking (`locks/<lock_key>.lock`)
 - `src/tui.ts` & `src/tui-profiles.ts` — Terminal UI dashboard (worker heartbeats, job selection, log/event tailing, interactive profile generator & line-select field editor with live `systemctl` reload)
 - `src/env-check.ts` — Environment & binary readiness diagnostic CLI
+- `src/mcp-integration.ts` — Worker-side MCP control-socket client, temp `0600` MCP config lifecycle, agent env scrubbing (no gateway/SDK imports)
+- `src/mcp-gateway/` — Standalone `forgebot-mcp-gateway` service (official MCP SDK, policy, tokens/sessions, SQLite leases, idempotency, SFTP artifacts, audit)
+- `config/mcp-gateway.example.json` & `systemd/forgebot-mcp-gateway.service` — Gateway example config and systemd unit
 - `config/profiles.example.json` & `config/profile.template.json` — Example configs and TUI profile templates
 - `scripts/provision-user.sh` — Provisions `forgebot` (`1500:1500`) user/group and runtime directories
 - `systemd/` — `forgebot-build.service`, `forgebot-ingress.service`, `forgebot-worker@.service`
@@ -28,6 +31,7 @@ This file contains technical context, conventions, and invariants for AI coding 
 ## Build & Verification
 ```bash
 npm run build       # tsc -p tsconfig.json -> dist/
+npm test            # build + node --test test/*.test.mjs
 npm run env-check   # Check binaries, profile dirs, and env keys
 npm run tui         # Launch TUI dashboard
 ```

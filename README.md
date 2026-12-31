@@ -50,6 +50,17 @@ AI Runner (src/runner.ts)
 - **`antigravity` (`agy`)**: Runs `ori antigravity` with `--output-format stream-json`, `--effort` forwarding, and `--mode plan` vs `accept-edits`.
 - **Rate-Limit Fallbacks:** Configure `fallback_models` per runner so rate-limited models (e.g. `openrouter/free`) automatically fall back to secondary models.
 
+### 2b. MCP Gateway (`forgebot-mcp-gateway`)
+- Optional, profile-gated gateway (`src/mcp-gateway/`, `config/mcp-gateway.example.json`, `systemd/forgebot-mcp-gateway.service`) exposing the official MCP Streamable HTTP endpoint on `127.0.0.1:8090/mcp`.
+- Short-lived, hashed, revocable bearer tokens are issued over a worker-only Unix control socket; the worker passes an `0600` temporary `--mcp-config` file to supported adapters (`claude`, `ori` + `claude`). Tokens are never placed in argv, logs or the agent environment.
+- Canonical tool catalog with per-profile/mode permissions: `ask`/`plan` get read-only CodeWalker tools only; `pr` additionally gets Blender and artifact tools. Upstream-advertised lists can only narrow the catalog, and every call is re-authorized.
+- Transactional SQLite leases pin a Blender job to one node (default capacity 1 per node) with monotonic fencing; an unresolved write timeout quarantines the node until operator verification.
+- Write tools require an agent-supplied `idempotency_key`; timed-out writes are never automatically retried, and unknown Blender outcomes block further writes on that node.
+- `artifacts.push` / `artifacts.pull` use SFTP with relative-path and symlink validation, streaming size/SHA-256 verification, quotas, temporary files and atomic rename; `artifacts.push` can reconcile by content hash.
+- Audit log (`audit.jsonl`) records decisions/results/node/fencing/artifact metadata without tokens, authorization headers, SFTP credentials or raw parameters.
+- If MCP is disabled (`mcp.enabled: false`) the worker never contacts the gateway; optional MCP jobs fall back to running without MCP on gateway outage, while required MCP jobs fail before spawning the agent. The worker unit does not depend on the gateway unit.
+- Agent processes should run under the restricted `forgebot-agent` identity (`runner.agent_uid` / `runner.agent_gid`, provisioned by `scripts/provision-user.sh`), isolated from the worker-only `forgebot-worker` control-socket group and control token.
+
 ### 3. Execution Modes (`worktree`, `live`, `remote-api`)
 - **`worktree` (default):** Clones/fetches a bare mirror and creates an isolated `git worktree` per job, cleans up after completion, and opens/updates a GitHub PR via `gh`.
   - **Commit identity:** Resolved automatically so `git commit` never fails for a missing `.gitconfig` under the `forgebot` service user. Order: profile override (`git.author_name` / `git.author_email`) → worktree git config → worker repo local config → last commit author in the worktree → `gh` auth (`gh api user`, GitHub noreply email) → built-in `ForgeBot <forgebot@localhost>` fallback. Commits are created with `--no-verify` and `commit.gpgsign=false`.

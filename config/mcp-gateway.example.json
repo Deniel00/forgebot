@@ -1,0 +1,117 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8090,
+    "path": "/mcp"
+  },
+  "state_dir": "/var/lib/forgebot-mcp-gateway",
+  "audit_log": "/var/lib/forgebot-mcp-gateway/audit.jsonl",
+  "control": {
+    "socket_path": "/run/forgebot-mcp-gateway/control.sock",
+    "socket_mode": "0660",
+    "socket_group": "forgebot-worker",
+    "token_env_file": "/etc/forgebot/mcp-gateway/control-token.env",
+    "token_env": "FORGEBOT_MCP_CONTROL_TOKEN"
+  },
+  "token": {
+    "ttl_sec": 120,
+    "max_lifetime_sec": 900,
+    "sliding": true
+  },
+  "session": {
+    "heartbeat_timeout_sec": 30,
+    "max_session_sec": 3600
+  },
+  "request_timeout_sec": 30,
+  "nodes": [
+    {
+      "id": "codewalker-01",
+      "capabilities": [
+        "codewalker"
+      ],
+      "capacity": 1,
+      "upstreams": {
+        "codewalker": {
+          "url": "http://127.0.0.1:9101/mcp",
+          "env_file": "/etc/forgebot/mcp-gateway/codewalker-01.env",
+          "auth": {
+            "token_env": "CODEWALKER_MCP_TOKEN"
+          },
+          "timeout_sec": 30
+        }
+      }
+    },
+    {
+      "id": "blender-01",
+      "capabilities": [
+        "blender",
+        "artifacts"
+      ],
+      "capacity": 1,
+      "upstreams": {
+        "blender": {
+          "url": "http://127.0.0.1:9102/mcp",
+          "env_file": "/etc/forgebot/mcp-gateway/blender-01.env",
+          "auth": {
+            "token_env": "BLENDER_MCP_TOKEN"
+          },
+          "timeout_sec": 120
+        }
+      },
+      "artifact": {
+        "host": "artifacts.internal",
+        "port": 22,
+        "username": "forgebot-artifacts",
+        "env_file": "/etc/forgebot/mcp-gateway/blender-01-artifacts.env",
+        "password_env": "SFTP_PASSWORD",
+        "remote_root": "/srv/forgebot-artifacts",
+        "max_file_bytes": 104857600,
+        "quota_bytes": 1073741824,
+        "host_key_check": true
+      }
+    }
+  ],
+  "permissions": {
+    "default": {
+      "ask": [
+        "codewalker.list_files",
+        "codewalker.search",
+        "codewalker.read_file",
+        "codewalker.git_status",
+        "codewalker.git_diff"
+      ],
+      "plan": [
+        "codewalker.list_files",
+        "codewalker.search",
+        "codewalker.read_file",
+        "codewalker.git_status",
+        "codewalker.git_diff"
+      ],
+      "pr": [
+        "codewalker.list_files",
+        "codewalker.search",
+        "codewalker.read_file",
+        "codewalker.git_status",
+        "codewalker.git_diff",
+        "blender.get_state",
+        "blender.render",
+        "blender.execute_script",
+        "artifacts.push",
+        "artifacts.pull"
+      ]
+    },
+    "profiles": {
+      "laravel-main": {
+        "ask": [
+          "codewalker.list_files",
+          "codewalker.search",
+          "codewalker.read_file"
+        ]
+      }
+    }
+  },
+  "artifacts": {
+    "max_file_bytes": 104857600,
+    "quota_bytes": 1073741824
+  }
+}

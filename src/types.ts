@@ -29,6 +29,9 @@ export interface RunnerConfig {
   reasoning_effort?: ReasoningEffort;
   fallback_models?: string[];
   ori_profile?: string;
+  /** Optional restricted identity for the agent process (setpriv). */
+  agent_uid?: number;
+  agent_gid?: number;
 }
 
 export interface ExecutionConfig {
@@ -55,6 +58,16 @@ export interface TestbedConfig {
   env_file?: string;
   pre_hook?: string;
   post_hook?: string;
+}
+
+export interface McpProfileConfig {
+  enabled?: boolean;
+  required?: boolean;
+  control_socket?: string;
+  server_url?: string;
+  control_token_env?: string;
+  heartbeat_interval_sec?: number;
+  deadline_margin_sec?: number;
 }
 
 export interface ProfileConfig {
@@ -87,6 +100,7 @@ export interface ProfileConfig {
     commands: string[];
   };
   testbed?: TestbedConfig;
+  mcp?: McpProfileConfig;
 }
 
 export interface BotConfig {

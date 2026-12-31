@@ -6,6 +6,7 @@ import { appendEvent, openDb, upsertHeartbeat } from './db.js';
 import { DiscordRestNotifier } from './discord-notifier.js';
 import { resolveGitIdentity } from './git-identity.js';
 import { resolveLockPath, withHeavyLock } from './lock.js';
+import { prepareMcpSession } from './mcp-integration.js';
 import { runRemoteExecution } from './remote-runner.js';
 import { runAgent } from './runner.js';
 
@@ -148,6 +149,7 @@ function findExistingPrUrl(cwd: string, branchName: string, env: NodeJS.ProcessE
 }
 
 export async function main(): Promise<void> {
+  process.umask(0o002);
   const args = process.argv.slice(2);
   const cfgIdx = args.indexOf('--config');
   const profIdx = args.indexOf('--profile');
@@ -304,6 +306,11 @@ export async function main(): Promise<void> {
       let files: FileStat[] = [];
 
       if (executionCfg.mode === 'remote-api') {
+        if (profile.mcp?.enabled && profile.mcp.required) {
+          throw new Error(
+            'MCP kötelező módban a remote-api végrehajtás nem támogatott; a job nem indul el.'
+          );
+        }
         livePhase = 'remote_running';
         liveDetail = `Remote API futtatás (${executionCfg.fallback ?? 'none'})...`;
         setStep(0, 'done');
@@ -370,32 +377,51 @@ export async function main(): Promise<void> {
           appendEvent(db, job.id, 'phase', { phase: 'running', workspaceMode: 'live', workDir });
           await notifier.updateStatus(baseNotify(), true);
 
-          const res = await runAgent({
-            mode: job.mode,
-            runner: runnerCfg,
-            prompt: job.prompt,
-            cwd: workDir,
-            homeDir: profile.env.home_dir,
-            openRouterApiKey: apiKey,
-            logPath,
-            sessionId: job.ori_session_id ?? undefined,
-            isCancelled,
-            onLine: (line) => {
-              notifier.pushTrace(line);
-              liveDetail = line;
-              void notifier.updateStatus(baseNotify());
-            },
-            onStatus: (update) => {
-              livePhase = update.phase;
-              liveDetail = update.detail;
-              if (update.rawLine) notifier.pushTrace(update.rawLine);
-              void notifier.updateStatus(baseNotify());
-            },
-            onSteps: (steps) => {
-              agentSteps = steps;
-              void notifier.updateStatus(baseNotify());
-            },
-          });
+          const mcpSession = profile.mcp?.enabled
+            ? await prepareMcpSession({
+                profileName,
+                jobId: job.id,
+                mode: job.mode,
+                workspaceDir: workDir,
+                runner: runnerCfg,
+                mcp: profile.mcp,
+                env: process.env,
+                deadlineAt: Math.floor(Date.now() / 1000) + (runnerCfg.timeout_sec ?? 300) + 120,
+              })
+            : null;
+          let res;
+          try {
+            res = await runAgent({
+              mode: job.mode,
+              runner: runnerCfg,
+              prompt: job.prompt,
+              cwd: workDir,
+              homeDir: profile.env.home_dir,
+              openRouterApiKey: apiKey,
+              logPath,
+              sessionId: job.ori_session_id ?? undefined,
+              isCancelled,
+              mcpConfigPath: mcpSession?.mcpConfigPath,
+              scrubEnvKeys: mcpSession ? [mcpSession.controlTokenEnv] : undefined,
+              onLine: (line) => {
+                notifier.pushTrace(line);
+                liveDetail = line;
+                void notifier.updateStatus(baseNotify());
+              },
+              onStatus: (update) => {
+                livePhase = update.phase;
+                liveDetail = update.detail;
+                if (update.rawLine) notifier.pushTrace(update.rawLine);
+                void notifier.updateStatus(baseNotify());
+              },
+              onSteps: (steps) => {
+                agentSteps = steps;
+                void notifier.updateStatus(baseNotify());
+              },
+            });
+          } finally {
+            await mcpSession?.close();
+          }
 
           const numstatRaw = execFileSync('git', ['diff', '--numstat'], { cwd: workDir, encoding: 'utf8' });
           files = parseNumstat(numstatRaw);
@@ -448,32 +474,50 @@ export async function main(): Promise<void> {
         appendEvent(db, job.id, 'phase', { phase: 'running', testbed: testbedActive, branch: targetBranch });
         await notifier.updateStatus(baseNotify(), true);
 
-        result = await runAgent({
-          mode: job.mode,
-          runner: runnerCfg,
-          prompt: job.prompt,
-          cwd: runDir,
-          homeDir: profile.env.home_dir,
-          openRouterApiKey: apiKey,
-          logPath,
-          sessionId: job.ori_session_id ?? undefined,
-          isCancelled,
-          onLine: (line) => {
-            notifier.pushTrace(line);
-            liveDetail = line;
-            void notifier.updateStatus(baseNotify());
-          },
-          onStatus: (update) => {
-            livePhase = update.phase;
-            liveDetail = update.detail;
-            if (update.rawLine) notifier.pushTrace(update.rawLine);
-            void notifier.updateStatus(baseNotify());
-          },
-          onSteps: (steps) => {
-            agentSteps = steps;
-            void notifier.updateStatus(baseNotify());
-          },
-        });
+        const mcpSession = profile.mcp?.enabled
+          ? await prepareMcpSession({
+              profileName,
+              jobId: job.id,
+              mode: job.mode,
+              workspaceDir: runDir,
+              runner: runnerCfg,
+              mcp: profile.mcp,
+              env: process.env,
+              deadlineAt: Math.floor(Date.now() / 1000) + (runnerCfg.timeout_sec ?? 300) + 120,
+            })
+          : null;
+        try {
+          result = await runAgent({
+            mode: job.mode,
+            runner: runnerCfg,
+            prompt: job.prompt,
+            cwd: runDir,
+            homeDir: profile.env.home_dir,
+            openRouterApiKey: apiKey,
+            logPath,
+            sessionId: job.ori_session_id ?? undefined,
+            isCancelled,
+            mcpConfigPath: mcpSession?.mcpConfigPath,
+            scrubEnvKeys: mcpSession ? [mcpSession.controlTokenEnv] : undefined,
+            onLine: (line) => {
+              notifier.pushTrace(line);
+              liveDetail = line;
+              void notifier.updateStatus(baseNotify());
+            },
+            onStatus: (update) => {
+              livePhase = update.phase;
+              liveDetail = update.detail;
+              if (update.rawLine) notifier.pushTrace(update.rawLine);
+              void notifier.updateStatus(baseNotify());
+            },
+            onSteps: (steps) => {
+              agentSteps = steps;
+              void notifier.updateStatus(baseNotify());
+            },
+          });
+        } finally {
+          await mcpSession?.close();
+        }
 
         const numstatRaw = execFileSync('git', ['diff', '--numstat'], { cwd: runDir, encoding: 'utf8' });
         files = parseNumstat(numstatRaw);
